@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>页面预览</title>
+<style>
+  :root{--p:#0149AA;--t:#333;--t2:#666;--t3:#999;--bd:#DDE1E6;--sp:#F0F2F5;--bg:#EEF1F5;--cd:#fff;--r:4px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--t);background:var(--bg);display:flex;flex-direction:column}
+  header{height:44px;background:var(--cd);border-bottom:1px solid var(--sp);display:flex;align-items:center;gap:8px;padding:0 12px;flex:0 0 auto;z-index:2}
+  .title{font-size:13px;font-weight:600;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .seg{display:flex;border:1px solid var(--bd);border-radius:var(--r);overflow:hidden}
+  .seg button{border:0;background:var(--cd);font-size:12px;padding:5px 10px;color:var(--t2);cursor:pointer}
+  .seg button+button{border-left:1px solid var(--bd)}
+  .seg button.on{background:#EBF4FF;color:var(--p);font-weight:500}
+  .btn{border:1px solid var(--bd);background:var(--cd);border-radius:var(--r);font-size:12px;padding:5px 10px;color:var(--t2);cursor:pointer}
+  .btn:hover{border-color:var(--p);color:var(--p)}
+  main{flex:1;min-height:0;display:flex;justify-content:center;background:var(--bg);overflow:hidden;padding:0}
+  .wrap{width:100%;height:100%;background:#fff;overflow:hidden;transition:max-width .18s ease}
+  /* 固定宽度模式才加外框与阴影 */
+  .wrap.boxed{max-width:100%;border-radius:6px;box-shadow:0 4px 18px rgba(15,23,42,.12);margin:12px auto;height:calc(100% - 24px)}
+  iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+  .hint{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--t3);font-size:13px;text-align:center;padding:24px}
+  .hint .big{font-size:38px;opacity:.3}
+  .tip{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1F2329;color:#fff;font-size:12px;padding:8px 14px;border-radius:4px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+  .tip.show{opacity:.95}
+  @media(max-width:640px){header{height:auto;flex-wrap:wrap;padding:8px 10px}.title{width:100%;margin-bottom:4px}}
+</style>
+</head>
+<body>
+<header>
+  <span class="title" id="title">页面预览</span>
+  <div class="seg" id="devices">
+    <button data-w="100%" class="on">自适应</button>
+    <button data-w="1440px">PC</button>
+    <button data-w="768px">平板</button>
+    <button data-w="420px">手机</button>
+  </div>
+  <button class="btn" id="reload">刷新</button>
+  <button class="btn" id="download" disabled>下载 HTML</button>
+</header>
+<main id="stage">
+  <div class="hint" id="hint">
+    <div class="big">🖥️</div>
+    <div>请从对话里点预览链接打开</div>
+    <div style="font-size:12px">本页只做渲染，不上传不保存</div>
+  </div>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+let latest = "";
+const stage = document.getElementById("stage"), hint = document.getElementById("hint"),
+      dl = document.getElementById("download"), tipEl = document.getElementById("tip");
+
+function tip(t){ tipEl.textContent=t; tipEl.classList.add("show"); clearTimeout(tip._t); tipEl._t=setTimeout(()=>tipEl.classList.remove("show"),2200); }
+function b64ToUtf8(b64){
+  const bin = atob(b64.replace(/-/g,"+").replace(/_/g,"/"));
+  return new TextDecoder("utf-8").decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));
+}
+async function gunzip(b64u){
+  const bin = atob(b64u.replace(/-/g,"+").replace(/_/g,"/"));
+  const bytes = Uint8Array.from(bin,c=>c.charCodeAt(0));
+  if(typeof DecompressionStream==="undefined") throw new Error("浏览器版本过低，请用新版 Chrome/Edge/Safari");
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(s).text();
+}
+function render(html){
+  if(!html || !html.trim()){ tip("没有可预览内容"); return; }
+  latest = html;
+  if(hint) hint.style.display = "none";
+  let wrap = document.getElementById("wrap"), frame = document.getElementById("frame");
+  if(!frame){
+    wrap = document.createElement("div"); wrap.className = "wrap"; wrap.id = "wrap";
+    frame = document.createElement("iframe"); frame.id = "frame";
+    frame.setAttribute("sandbox","allow-scripts allow-forms allow-popups allow-modals");
+    wrap.appendChild(frame); stage.appendChild(wrap);
+  }
+  frame.srcdoc = html;
+  const m = html.match(/<title>([^<]{1,60})<\/title>/i);
+  const name = m ? m[1] : "页面预览";
+  document.getElementById("title").textContent = name;
+  document.title = name;
+  dl.disabled = false;
+}
+(async function(){
+  const h = location.hash || "";
+  try{
+    if(h.indexOf("#z=")===0){ render(await gunzip(h.slice(3))); return; }
+    if(h.indexOf("#html=")===0){ render(b64ToUtf8(decodeURIComponent(h.slice(6)))); return; }
+  }catch(e){ tip("链接内容解析失败，请让助手重新生成"); }
+})();
+document.querySelectorAll("#devices button").forEach(b=>{
+  b.addEventListener("click",()=>{
+    document.querySelectorAll("#devices button").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on");
+    const w = document.getElementById("wrap"); if(!w) return;
+    const wide = b.dataset.w === "100%";
+    w.classList.toggle("boxed", !wide);
+    w.style.maxWidth = wide ? "100%" : b.dataset.w;
+  });
+});
+document.getElementById("reload").addEventListener("click", ()=>{
+  const f = document.getElementById("frame"); if(f) f.srcdoc = f.srcdoc;
+});
+dl.addEventListener("click", ()=>{
+  if(!latest) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([latest], {type:"text/html"}));
+  a.download = (document.title || "page") + ".html";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+});
+</script>
+</body>
+</html>
